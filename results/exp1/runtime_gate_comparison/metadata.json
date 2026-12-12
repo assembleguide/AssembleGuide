@@ -1,0 +1,44 @@
+{
+  "commit": "f822054f6998b27d0eb07c5a88744584a76fee2d",
+  "script_sha256": "dc1f5a22576c038cd7d28901bf80b09e463dd05c5b4257ef3872e3f4d21b5034",
+  "model_sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+  "calibration_sha256": "3a0cef51bed71762235baa8fe5ffc3af131029c714cff5076a9aac5e4f5c4ca2",
+  "settings": {
+    "quiet_s": 0.41,
+    "quiet_frames": 5,
+    "max_gap_s": 0.15,
+    "motion_arm_frames": 0
+  },
+  "motion_ratio": 0.006,
+  "motion_diff": 25,
+  "hand_confidence": 0.35,
+  "roi": [
+    324,
+    216,
+    726,
+    1015
+  ],
+  "native_wh": [
+    1080,
+    1920
+  ],
+  "sessions": [
+    "D01_P1_04",
+    "D01_P2_04",
+    "D01_P3_04",
+    "D02_P1_04",
+    "D02_P2_04",
+    "D02_P3_04"
+  ],
+  "gt_count": 39,
+  "input_scope": "TOP only",
+  "evaluation_scope": "runtime gate timing only",
+  "video_sha256": {
+    "D01_P1_04": "7e01488269d1e78124ab2158526972a30e175de81086951051aeb7c8184f0262",
+    "D01_P2_04": "8efa96c68b033c6765601a3217f23fa006526cbf652c8678c491711103554dfa",
+    "D01_P3_04": "39fd87658c45428399f889ad972e92d27c316fdb9cf13d4cdcac1370bf2a7bef",
+    "D02_P1_04": "791b9e33dab6487ca4164004e6dc9862731e236dcfb125dd8fb42f620b399f9e",
+    "D02_P2_04": "2fc68efd8230d6ac4f1d25614df1f147102473371a4486dd2172ae2353e9ae7a",
+    "D02_P3_04": "47c32cf46ff73b9e69bbc039582b1e7fcab50ebd5eaf7d4eb9fd61777a7ba7f0"
+  }
+}

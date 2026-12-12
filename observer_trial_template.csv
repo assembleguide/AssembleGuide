@@ -1,0 +1,1 @@
+participant_id,design_id,mode,condition_order,start_timestamp,end_timestamp,elapsed_s,observed_true_errors,observed_correction_s,final_board_correct,interrupted,notes

@@ -12,3 +12,5 @@
 
 /* V8: keep six options in two visibly labelled groups. */
 .modelGallery{display:block}.modelGallery .galleryHeading{display:block}.modelGallery .modelGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(min-width:500px){.modelGallery .modelGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Match the exact center crop sent to the server; never stretch camera pixels. */
+.preview{aspect-ratio:9/16;max-width:380px;margin:14px auto}.preview video{object-fit:cover}.preview canvas{object-fit:fill}.preview #placeholder{inset:0}#connectionInfo{font-variant-numeric:tabular-nums}#resultDetail{overflow-wrap:anywhere}

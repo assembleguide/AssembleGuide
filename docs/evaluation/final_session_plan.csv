@@ -1,0 +1,35 @@
+session_id,design_id,physical_step,planned_verdict,expected_block,expected_rotation,expected_layer,priority,instruction
+FINAL_D01_NORMAL,D01,1,CORRECT,R2x4,0,1,required,Place according to design
+FINAL_D01_NORMAL,D01,2,CORRECT,B2x2,0,1,required,Place according to design
+FINAL_D01_NORMAL,D01,3,CORRECT,Y2x8,0,1,required,Place according to design
+FINAL_D01_NORMAL,D01,4,CORRECT,B2x4,0,1,required,Place according to design
+FINAL_D01_NORMAL,D01,5,CORRECT,R2x2,0,1,required,Place according to design
+FINAL_D02_NORMAL,D02,1,CORRECT,Y2x8,0,1,required,Place according to design
+FINAL_D02_NORMAL,D02,2,CORRECT,R2x4,0,1,required,Place according to design
+FINAL_D02_NORMAL,D02,3,CORRECT,B2x4,0,1,required,Place according to design
+FINAL_D02_NORMAL,D02,4,CORRECT,B2x2,0,2,required,Place according to design
+FINAL_D02_NORMAL,D02,5,CORRECT,Y2x2,0,2,required,Place according to design
+FINAL_D02_NORMAL,D02,6,CORRECT,R2x4,0,2,required,Place according to design
+FINAL_D01_ERROR,D01,1,WRONG_BLOCK,R2x4,0,1,required,"Introduce one error, then correct it"
+FINAL_D01_ERROR,D01,1,CORRECT,R2x4,0,1,required,Place according to design
+FINAL_D01_ERROR,D01,2,WRONG_POSITION,B2x2,0,1,required,"Introduce one error, then correct it"
+FINAL_D01_ERROR,D01,2,CORRECT,B2x2,0,1,required,Place according to design
+FINAL_D01_ERROR,D01,3,CORRECT,Y2x8,0,1,required,Place according to design
+FINAL_D01_ERROR,D01,4,WRONG_ORIENTATION,B2x4,0,1,required,"Introduce one error, then correct it"
+FINAL_D01_ERROR,D01,4,CORRECT,B2x4,0,1,required,Place according to design
+FINAL_D01_ERROR,D01,5,CORRECT,R2x2,0,1,required,Place according to design
+FINAL_D02_ERROR,D02,1,CORRECT,Y2x8,0,1,required,Place according to design
+FINAL_D02_ERROR,D02,2,CORRECT,R2x4,0,1,required,Place according to design
+FINAL_D02_ERROR,D02,3,CORRECT,B2x4,0,1,required,Place according to design
+FINAL_D02_ERROR,D02,4,WRONG_LAYER,B2x2,0,2,required,"Introduce one error, then correct it"
+FINAL_D02_ERROR,D02,4,CORRECT,B2x2,0,2,required,Place according to design
+FINAL_D02_ERROR,D02,5,WRONG_LAYER,Y2x2,0,2,required,"Introduce one error, then correct it"
+FINAL_D02_ERROR,D02,5,CORRECT,Y2x2,0,2,required,Place according to design
+FINAL_D02_ERROR,D02,6,CORRECT,R2x4,0,2,required,Place according to design
+FINAL_D06_NORMAL,D06,1,CORRECT,B2x4,,1,required,"Start at (1,1); confirm rotation from D06.json"
+FINAL_D06_NORMAL,D06,2,CORRECT,R2x2C,,1,required,Right of step 1; confirm rotation from D06.json
+FINAL_D06_NORMAL,D06,3,CORRECT,R2x2,,1,required,Right of step 2; twin-part comparison; confirm rotation from D06.json
+FINAL_D06_NORMAL,D06,4,CORRECT,Y2x8,,1,required,Below step 1; confirm rotation from D06.json
+FINAL_D06_NORMAL,D06,5,CORRECT,R2x2S,,2,required,On right end of Y2x8; confirm rotation from D06.json
+FINAL_D06_NORMAL,D06,6,CORRECT,B2x2S,,2,required,On left end of Y2x8; confirm rotation from D06.json
+FINAL_D06_NORMAL,D06,7,CORRECT,Y2x2,,2,required,On R2x2C; confirm rotation from D06.json

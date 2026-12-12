@@ -1,0 +1,1 @@
+﻿session_id,event_id,design_id,physical_step,t_hand_in,t_hand_out,actual_block,actual_x,actual_y,actual_rotation,actual_layer,expected_block,expected_x,expected_y,expected_rotation,expected_layer,gt_verdict,reviewer,review_status,notes
