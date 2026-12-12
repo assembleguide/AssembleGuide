@@ -1738,7 +1738,7 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
         default="settle",
     )
     a = p.parse_args(argv)
-    if a.device == "phone" and a.hand_version == "v4":
+    if a.device in ("phone", "phone_live") and a.hand_version == "v4":
         p.error("Hand v4 is not validated for phone mode")
     from assembleguide.common.config import load_config
 
