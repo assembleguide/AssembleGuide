@@ -40,6 +40,7 @@ from assembleguide.common.video_source import Frame, FramePair, PairStats
 ROOT = Path(__file__).resolve().parents[1]
 router = APIRouter()
 _END = object()
+_SESSION_LOCK = threading.Lock()
 
 
 class QueueSource:
@@ -53,6 +54,8 @@ class QueueSource:
         self.dropped = 0
         self.t0 = None
         self.received = 0
+        self._ended = False
+        self._input_lock = threading.Lock()
         self._confirm = threading.Event()
         self._skip = threading.Event()
 
@@ -77,38 +80,60 @@ class QueueSource:
         return hit
 
     def push(self, image: np.ndarray, t: float | None = None) -> None:
-        """프레임 넣기. t = 초 (없으면 받은 시각). 크기가 보정과 다르면 같은 비율일 때만 맞춰 줄임."""
-        h, w = image.shape[:2]
-        tw, th = self.size_wh
-        if (w, h) != (tw, th):
-            if abs(w / h - tw / th) > 0.02:
-                raise ValueError(f"화면 비율이 보정({tw}x{th})과 다름: {w}x{h}")
-            image = cv2.resize(image, (tw, th), interpolation=cv2.INTER_LINEAR)
-        item = (image, time.monotonic() if t is None else t, self.received)
-        self.received += 1  # 받은 순서 번호 = 앱 프레임 번호 (폰이 보낸 순서와 같음, 버린 것도 셈)
-        while True:
-            try:
-                self.q.put_nowait(item)
+        with self._input_lock:
+            if self._ended:
                 return
-            except queue.Full:
+
+            h, w = image.shape[:2]
+            tw, th = self.size_wh
+
+            if (w, h) != (tw, th):
+                if abs(w / h - tw / th) > 0.02:
+                    raise ValueError(
+                        f"Invalid aspect ratio: {w}x{h}; expected {tw}x{th}"
+                    )
+
+                image = cv2.resize(
+                    image, (tw, th),
+                    interpolation=cv2.INTER_LINEAR,
+                )
+
+            if t is None:
+                t = time.monotonic()
+
+            item = (image, t, self.received)
+            self.received += 1
+
+            while True:
                 try:
-                    self.q.get_nowait()  # 가장 오래된 것 버림
-                    self.dropped += 1
-                    self.stats.top_unpaired += 1
-                except queue.Empty:
-                    pass
+                    self.q.put_nowait(item)
+                    return
+                except queue.Full:
+                    try:
+                        self.q.get_nowait()
+                        self.dropped += 1
+                        self.stats.top_unpaired += 1
+                    except queue.Empty:
+                        pass
 
     def end(self) -> None:
-        """입력 끝 (앱 루프가 남은 판정을 마무리하고 끝남)."""
-        while True:
-            try:
-                self.q.put_nowait(_END)
+        with self._input_lock:
+            if self._ended:
                 return
-            except queue.Full:
+
+            self._ended = True
+
+            while True:
                 try:
-                    self.q.get_nowait()
-                except queue.Empty:
-                    pass
+                    self.q.put_nowait(_END)
+                    return
+                except queue.Full:
+                    try:
+                        self.q.get_nowait()
+                        self.dropped += 1
+                        self.stats.top_unpaired += 1
+                    except queue.Empty:
+                        pass
 
     def __iter__(self):
         while (
@@ -118,6 +143,7 @@ class QueueSource:
             if item is _END:
                 return
             self.dropped += 1
+            self.stats.top_unpaired += 1
         if self.on_ready is not None:
             self.on_ready()
         while True:
@@ -163,10 +189,40 @@ def run_session(argv: list[str], source: QueueSource, emit) -> None:
     from assembleguide.app import main as app_main  # noqa: PLC0415 (무거움: 연결될 때만)
 
     try:
-        app_main(argv, frames=source, on_event=emit)
-        emit(
-            {"type": "done", "output": argv[argv.index("--output") + 1], "dropped": source.dropped}
+        restart = app_main(argv, frames=source, on_event=emit)
+
+        if restart:
+            raise RuntimeError("Unexpected restart in stream session")
+
+        out = Path(argv[argv.index("--output") + 1])
+        summary_path = out / "realtime_summary.json"
+
+        if not summary_path.is_file():
+            raise RuntimeError("Runtime summary missing")
+
+        summary = json.loads(
+            summary_path.read_text(encoding="utf-8-sig")
         )
+
+        if not isinstance(summary, dict):
+            raise RuntimeError("Invalid runtime summary")
+
+        if "error" not in summary:
+            raise RuntimeError("Runtime error status missing")
+
+        if summary["error"] is not None:
+            raise RuntimeError(str(summary["error"]))
+
+        if summary.get("stop_reason") != "eof":
+            raise RuntimeError(
+                f"Unexpected stop: {summary.get('stop_reason')}"
+            )
+
+        emit({
+            "type": "done",
+            "output": str(out),
+            "dropped": source.dropped,
+        })
     except SystemExit as exc:  # argparse p.error
         emit({"type": "error", "message": f"설정 오류 (exit {exc.code})"})
     except Exception as exc:  # noqa: BLE001 (폰에 이유를 보여줌)
@@ -203,9 +259,40 @@ async def ws_frames(ws: WebSocket, design: str = "D01", device: str = "phone"):
     session = f"{design}_WS_{stamp}"
     out = ROOT / "runs/stream" / session
     argv = session_argv(design, device, out, f"{session}_TOP.mp4")
-    worker = threading.Thread(target=run_session, args=(argv, source, emit), daemon=True)
-    worker.start()
-    await ws.send_json({"type": "session", "session": session, "design": design, "device": device})
+    if not _SESSION_LOCK.acquire(blocking=False):
+        await ws.send_json({
+            "type": "error",
+            "message": "Server busy: another session is active",
+        })
+        await ws.close()
+        return
+
+    def guarded_worker():
+        try:
+            run_session(argv, source, emit)
+        finally:
+            _SESSION_LOCK.release()
+
+    worker = threading.Thread(
+        target=guarded_worker,
+        daemon=True,
+    )
+
+    try:
+        worker.start()
+    except Exception:
+        _SESSION_LOCK.release()
+        raise
+    try:
+        await ws.send_json({
+            "type": "session",
+            "session": session,
+            "design": design,
+            "device": device,
+        })
+    except BaseException:
+        source.end()
+        raise
 
     async def sender():
         while True:
@@ -221,12 +308,21 @@ async def ws_frames(ws: WebSocket, design: str = "D01", device: str = "phone"):
             done, _ = await asyncio.wait({recv, send_task}, return_when=asyncio.FIRST_COMPLETED)
             if recv not in done:
                 recv.cancel()
+                await asyncio.gather(
+                    recv, return_exceptions=True
+                )
                 break
             msg = recv.result()
             if msg["type"] == "websocket.disconnect":
-                break
+                return
             if msg.get("bytes") is not None:
-                image = cv2.imdecode(np.frombuffer(msg["bytes"], np.uint8), cv2.IMREAD_COLOR)
+                try:
+                    image = cv2.imdecode(
+                        np.frombuffer(msg["bytes"], np.uint8),
+                        cv2.IMREAD_COLOR,
+                    )
+                except cv2.error:
+                    image = None
                 if image is None:
                     await outbox.put({"type": "warn", "message": "JPEG 해독 실패"})
                     continue
@@ -235,7 +331,27 @@ async def ws_frames(ws: WebSocket, design: str = "D01", device: str = "phone"):
                 except ValueError as exc:
                     await outbox.put({"type": "error", "message": str(exc)})
             elif msg.get("text"):
-                kind = json.loads(msg["text"]).get("type")
+                try:
+                    payload = json.loads(msg["text"])
+
+                    if not isinstance(payload, dict):
+                        raise ValueError("Expected JSON object")
+
+                    kind = payload.get("type")
+
+                except (ValueError, TypeError):
+                    await outbox.put({
+                        "type": "warn",
+                        "message": "Invalid JSON control message",
+                    })
+                    continue
+
+                if kind not in ("end", "confirm", "skip"):
+                    await outbox.put({
+                        "type": "warn",
+                        "message": "Unknown control message",
+                    })
+                    continue
                 if kind == "end":
                     source.end()
                 elif kind == "confirm":
@@ -249,6 +365,11 @@ async def ws_frames(ws: WebSocket, design: str = "D01", device: str = "phone"):
         source.end()
         if not send_task.done():
             send_task.cancel()
+
+        await asyncio.gather(
+            send_task, return_exceptions=True
+        )
+
         try:
             await ws.close()
         except RuntimeError:

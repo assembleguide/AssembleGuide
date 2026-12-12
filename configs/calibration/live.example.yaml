@@ -1,0 +1,24 @@
+# TEMPLATE ONLY. Keep unmeasured until A measures the actual cameras.
+# All coordinates and camera matrix must correspond to the post-rotation images.
+# Save measured values separately as live.yaml; do not copy provisional D2 values.
+status: unmeasured
+top:
+  camera_index: null
+  rotation_deg: null
+  resolution_wh: null
+  camera_matrix: null
+  dist_coeffs: null
+  motion_roi: null
+side:
+  camera_index: null
+  rotation_deg: null
+  resolution_wh: null
+  base_y: null
+  base_x: null
+  reference_edge_y: null
+  px_per_mm: null
+  block_height_mm: 19.2
+  tolerance_mm: 6.0
+  roi: null
+plate_surface_z_mm: null
+max_reprojection_error_px: null
