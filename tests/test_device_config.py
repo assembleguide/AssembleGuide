@@ -33,6 +33,30 @@ def test_devices_exist_and_override():
     assert phone["recog"]["registry_path"] != web["recog"]["registry_path"]
 
 
+def test_phone_live_differs_only_in_calibration_and_stabilize():
+    """실시간 폰 브라우저 설정 = phone + 확대 환산 보정 파일 + 흔들림 보정 + 옆 블록 지우기 (트러블슈팅 54~56)."""
+    live, phone = load_config(device="phone_live"), load_config(device="phone")
+    assert live["device"]["calibration"].endswith("phone_live.yaml")
+    assert live["realtime"]["motion_stabilize"] is True
+    assert phone["realtime"]["motion_stabilize"] is False  # D2 녹화·웹캠은 예전 그대로
+    assert load_config(device="webcam")["realtime"]["motion_stabilize"] is False
+    assert live["recog"]["mask_confirmed"]["enabled"] and live["recog"]["mask_confirmed"]["layer1_only"]
+    assert not phone["recog"]["mask_confirmed"]["enabled"]  # D2 평가 설정은 그대로
+    assert live["change"]["extra"]["min_thickness_mm"] == 8  # 얇은 띠 무시 (트러블슈팅 57)
+    assert phone["change"]["extra"]["min_thickness_mm"] == 0
+    strip = lambda c: {k: v for k, v in c.items() if k not in ("device", "realtime", "recog", "change")}
+    assert strip(live) == strip(phone)
+    gl, gp = dict(live["recog"]), dict(phone["recog"])
+    gl.pop("mask_confirmed"), gp.pop("mask_confirmed")
+    assert gl == gp
+    rl, rp = dict(live["realtime"]), dict(phone["realtime"])
+    rl.pop("motion_stabilize"), rp.pop("motion_stabilize")
+    assert rl == rp
+    cl, cp = dict(live["change"]), dict(phone["change"])
+    cl["extra"], cp["extra"] = dict(cl["extra"], min_thickness_mm=0), cp["extra"]
+    assert cl == cp
+
+
 def test_unknown_device():
     with pytest.raises(FileNotFoundError):
         load_config(device="nope")

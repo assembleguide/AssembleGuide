@@ -1,4 +1,4 @@
-# 트랙 2 실시간 폰 브라우저(mobile_web) 전용 = device_phone.yaml 과 같고 calibration 만 다름 (트러블슈팅 54).
+# 트랙 2 실시간 폰 브라우저(mobile_web) 전용 = device_phone.yaml 과 같고 calibration(트러블슈팅 54)·realtime.motion_stabilize(55)·현장 등록 폴더·recog.mask_confirmed(56)·change.extra.min_thickness_mm(57) 만 다름.
 # 폰 크롬이 가로 영상을 줘서 앱이 가운데를 1.78배 확대해 보냄 → 재투영 허용치를 확대 픽셀로 환산한 phone_live.yaml.
 # D2 녹화 영상 평가·ws_replay 는 그대로 device_phone (원본 해상도). device_phone.yaml 을 고치면 여기도 같이 고친다.
 # 원래 설명: 트랙 2 — 세팅 없는 현장: 폰 한 대로 위에서 찍으며 조립 (상단만). default.yaml 위에 덮어쓴다 (common/config.py).
@@ -10,6 +10,10 @@ device:
   # 폰 렌즈 보정 전: D2 영상 기준 임시값. 시연 폰을 scripts/calibrate_camera.py 로 재면 바꾼다
   calibration: configs/calibration/phone_live.yaml
   new_block_dir: data/d1       # 새 블록 현장 등록 사진: 폰 D1 크롭
+  # 폰 앱 '블록 등록'으로 찍은 사진(앱 판정과 같은 크롭). 블록마다 min_shots 장 이상이면 다음 연결부터 그 사진(최근 recog.shots 장)으로
+  # 덮어 등록 = 현장 카메라 재등록, 재학습 없음 (트러블슈팅 56). 폴더가 없으면 예전 그대로. data/ 라 git 제외
+  live_register_dir: data/live_register/phone_live
+  live_register_min_shots: 3
   # 기존 6종 미리 등록 파일 만들 크롭 (scripts/build_registry.py --device phone).
   # 폰 D1 헤드 학습 놓기 크롭 전부 = 실험 2 현장형(base_full) 과 같음 (12/6 base6_*.npz 와 같은 방식)
   registry_source:
@@ -25,6 +29,11 @@ recog:
   backbone: dinov2_vits14
   head_path: runs/heads/{backbone}_joint_strict_s0_261204_0737.pt
   registry_path: data/registry/base6_{backbone}_phone.npz
+  # 12/13 실시간: 옆 확정 블록(R2x4)이 B2x2 크롭 절반을 차지 → 경사(B2x2S)로 오인 (크롭 덤프로 확인, 트러블슈팅 56).
+  # 등록 사진은 블록 하나만 찍은 것이라 옆 블록을 판 색으로 지움. 2층 악화(12/10) 피하려 1층 단계만. 트랙 2 는 1층 권장
+  mask_confirmed:
+    enabled: true
+    layer1_only: true
 
 layer:
   source: top                  # 측면 없음: 확정된 1층 블록 칸과 겹치면 2층 (layer.top_overlap_min)
@@ -37,6 +46,9 @@ realtime:
     # 위에서 본 손을 MediaPipe 가 자주 놓침(측면 카메라 대신 잡아줄 게 없음) → 움직임 연속 3프레임이면 무장.
     # 잘못 무장해도 변화 없음 판정(keep_reference_no_change)으로 끝나 해는 적음 (트러블슈팅 36)
     motion_arm_frames: 3
+  # 손에 든 폰은 화면 전체가 흔들려 원본 차분이 거의 늘 '움직임'(실측 39장 중 30장 > 0.006) → 마커로 편 판 영상에서 잼
+  # (같은 39장 7장). 트러블슈팅 55. D2 녹화(device_phone)·웹캠은 끔 = 예전 그대로
+  motion_stabilize: true
   window:
     duration_s: 0.8          # 판정 프레임 judge_frames장을 모을 시간: 10fps 면 최소 0.3 s → 두 배 이상 여유
     gap_s: 0.35
@@ -46,3 +58,9 @@ realtime:
 # (트러블슈팅 37). 3프레임 과반으로 줄임. 다수결 자체는 유지
 judge:
   judge_frames: 3
+
+change:
+  extra:
+    # 폰 실시간: 확정 블록 윗변을 따라 두께 3~4 mm 가로 띠가 '추가 변화'로 잡혀 5단계가 계속 보류 (트러블슈팅 57).
+    # 블록은 가장 얇아도 2칸 = 32 mm → 반 칸(8 mm)보다 얇은 띠만 무시. D2 평가·웹캠은 0(끔) 그대로
+    min_thickness_mm: 8

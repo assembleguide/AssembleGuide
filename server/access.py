@@ -19,6 +19,7 @@ class AccessKeyMiddleware:
             path == "/ws/frames"
             or path == "/sessions"
             or path.startswith("/sessions/")
+            or path.startswith("/register")
         )
 
         if kind not in ("http", "websocket") or not protected:

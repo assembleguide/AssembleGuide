@@ -81,6 +81,11 @@ from server.stream import router as stream_router  # noqa: E402
 
 app.include_router(stream_router)
 
+# 폰 앱 현장 few-shot 등록 (server/register.py, 트러블슈팅 56)
+from server.register import router as register_router  # noqa: E402
+
+app.include_router(register_router)
+
 from server.access import AccessKeyMiddleware
 
 app.add_middleware(AccessKeyMiddleware)
