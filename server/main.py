@@ -81,6 +81,10 @@ from server.stream import router as stream_router  # noqa: E402
 
 app.include_router(stream_router)
 
+from server.access import AccessKeyMiddleware
+
+app.add_middleware(AccessKeyMiddleware)
+
 
 class SessionCreate(BaseModel):
     design_id: str = Field(min_length=1, max_length=100)

@@ -1,4 +1,4 @@
-"""Local Track 2 same-origin web entry point; does not change server.main."""
+"""Track 2 same-origin web entry point; does not change server.main."""
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from server.main import app

@@ -138,7 +138,7 @@ recog:
   # 12/4 현장형 평가·속도로 확정 (results/exp2_d1_incremental_261204_1907.yaml). .pt 는 git 제외
   head_path: runs/heads/{backbone}_joint_strict_s0_261204_0737.pt
   head_hub:                # head_path 파일이 없으면 여기서 받고, md5 로 같은 파일인지 확인 (공개, 로그인 불필요)
-    repo_id: JihoonJung2/assembleguide-recog-head  # https://huggingface.co/JihoonJung2/assembleguide-recog-head
+    repo_id: assembleguide/assembleguide-recog-head  # https://huggingface.co/assembleguide/assembleguide-recog-head
     md5:
       dinov2_vits14: f69406ea04ec4999b827b29605effd19
       resnet18: 55d9395b84b1b34695c4c8068f4af259

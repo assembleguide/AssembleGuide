@@ -56,6 +56,97 @@ def provision_assets(assets):
             shutil.copy2(source, target)
 
 
+def download_missing_assets(assets):
+    import hashlib
+    import urllib.request
+
+    from huggingface_hub import hf_hub_download, snapshot_download
+    from assembleguide.common.config import load_config
+    from assembleguide.recog.head import fetch_head
+
+    cfg = load_config(ROOT / "configs/default.yaml", "phone")
+    recog = cfg["recog"]
+
+    fetch_head(
+        assets["head"],
+        recog.get("head_hub"),
+        recog["backbone"],
+    )
+
+    registry = assets["registry"]
+
+    if not registry.exists():
+        registry.parent.mkdir(parents=True, exist_ok=True)
+
+        hf_hub_download(
+            repo_id=recog["head_hub"]["repo_id"],
+            filename=registry.name,
+            local_dir=registry.parent,
+            token=False,
+        )
+
+    expected_md5 = "dae4cd258521e547db1a363cb18bb936"
+    actual_md5 = hashlib.md5(registry.read_bytes()).hexdigest()
+
+    if actual_md5 != expected_md5:
+        raise ValueError("Phone registry checksum mismatch")
+
+    registration = assets["registration"]
+
+    if not (registration / "meta.csv").is_file():
+        repo_id = os.environ.get("HF_DATASET_REPO_ID")
+        prefix = os.environ.get("HF_DATASET_PREFIX")
+        token = os.environ.get("HF_TOKEN")
+
+        if not repo_id or prefix is None or not token:
+            raise RuntimeError(
+                "HF_DATASET_REPO_ID, HF_DATASET_PREFIX and "
+                "HF_TOKEN are required for registration assets"
+            )
+
+        prefix = prefix.strip("/")
+        pattern = f"{prefix}/**" if prefix else "*"
+
+        snapshot = Path(
+            snapshot_download(
+                repo_id=repo_id,
+                repo_type="dataset",
+                token=token,
+                allow_patterns=[pattern],
+                revision=os.environ.get("HF_DATASET_REVISION"),
+            )
+        )
+
+        source = snapshot / prefix
+
+        if not (source / "meta.csv").is_file():
+            raise RuntimeError("Dataset metadata not found")
+
+        shutil.copytree(source, registration, dirs_exist_ok=True)
+
+    hand = assets["hand"]
+
+    if not hand.exists():
+        hand.parent.mkdir(parents=True, exist_ok=True)
+
+        url = (
+            "https://storage.googleapis.com/mediapipe-models/"
+            "hand_landmarker/hand_landmarker/float16/1/"
+            "hand_landmarker.task"
+        )
+
+        temporary = hand.with_suffix(".task.part")
+
+        urllib.request.urlretrieve(url, temporary)
+
+        if temporary.stat().st_size == 0:
+            raise RuntimeError("Empty hand model download")
+
+        temporary.replace(hand)
+
+    print("Runtime asset provisioning complete", flush=True)
+
+
 def validate_registry(path):
     import numpy as np
 
@@ -160,6 +251,7 @@ def main():
 
     assets = required_assets()
     provision_assets(assets)
+    download_missing_assets(assets)
     missing = check_assets(assets)
 
     if missing:
@@ -182,7 +274,9 @@ def main():
             sys.executable,
             "-m",
             "uvicorn",
-            "server.main:app",
+            "server.mobile_app:app",
+            "--no-access-log",
+            "--log-level", "warning",
             "--host",
             "0.0.0.0",
             "--port",

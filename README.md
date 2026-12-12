@@ -59,7 +59,7 @@ pip install -e .
 
 Python 3.11 기준. Kaggle 노트북에서는 `requirements-kaggle.txt`를 쓴다.
 
-- 인식 헤드 가중치(.pt)는 git에 없다. 처음 실행할 때 `runs/heads/`에 없으면 [HF 저장소](https://huggingface.co/JihoonJung2/assembleguide-recog-head)에서 자동으로 받고 md5로 확인한다(`configs/default.yaml`의 `recog.head_hub`, 로그인 불필요).
+- 인식 헤드 가중치(.pt)는 git에 없다. 처음 실행할 때 `runs/heads/`에 없으면 [HF 저장소](https://huggingface.co/assembleguide/assembleguide-recog-head)에서 자동으로 받고 md5로 확인한다(`configs/default.yaml`의 `recog.head_hub`, 로그인 불필요).
 
 - 레포가 OneDrive 같은 동기화 폴더 안에 있으면 가상환경은 밖에 만든다 (예: `C:\Users\<me>\venvs\assembleguide`). 수만 개 파일이 동기화되며 느려진다.
 - ultralytics가 `opencv-python`을 같이 깔아 `opencv-contrib-python`(ArUco 포함)과 충돌하면 contrib만 남긴다:
