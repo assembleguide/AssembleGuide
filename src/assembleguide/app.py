@@ -18,6 +18,7 @@ import csv
 import json
 import math
 import os
+import re
 import sys
 import time
 from collections import Counter, deque
@@ -204,6 +205,11 @@ def change_guard(
         area = getattr(extra.region, "area_mm2", None)
         if area is not None and area < float(extra_cfg["min_area_mm2"]):
             return "clear"
+        # 두께(bbox 짧은 변)가 블록 반 칸보다 얇은 띠 = 확정 블록 윗변이 ref 와 몇 mm 어긋난 자국 (트러블슈팅 57)
+        thin = float(extra_cfg.get("min_thickness_mm", 0) or 0)
+        box = getattr(extra.region, "bbox_mm", None)
+        if thin > 0 and box is not None and min(box[2] - box[0], box[3] - box[1]) < thin:
+            return "clear"
     return "extra_change_review"
 
 
@@ -292,6 +298,16 @@ def self_test():
         change_guard(empty, two, sized, extra_cfg=dict(enabled=True, min_area_mm2=1))
         == "extra_change_review"
     )
+    def banded(ref, cur):  # 남은 변화를 가로로 긴 얇은 띠(폭 100, 두께 3 mm)로 보고
+        o = sized(ref, cur)
+        if o is not None:
+            o.region.bbox_mm = (0.0, 0.0, 100.0, 3.0)
+        return o
+
+    xcfg = dict(enabled=True, min_area_mm2=1)
+    assert change_guard(empty, two, banded, extra_cfg=xcfg) == "extra_change_review"
+    assert change_guard(empty, two, banded, extra_cfg=dict(xcfg, min_thickness_mm=8)) == "clear"
+    assert change_guard(empty, two, banded, extra_cfg=dict(xcfg, min_thickness_mm=2)) == "extra_change_review"
     assert guard_is_minor(5, 1, 3, 0.6) and not guard_is_minor(5, 3, 3, 0.6)
     assert not guard_is_minor(5, 1, 3, 0.6, enabled=False) and not guard_is_minor(5, 0, 3, 0.6)
     print("SELF TEST OK: 29 checks (window, retry, reference retention, change guard)")
@@ -1381,6 +1397,63 @@ def register_blocks(
     return done
 
 
+def live_support(meta_rows: list[dict], block_id: str, shots: int, min_shots: int) -> list[dict]:
+    """현장 등록(폰 앱에서 찍은) 사진 중 최근 shots 장. min_shots 장 미만이면 [] (= 기존 등록 유지)."""
+    rows = [r for r in meta_rows if r["block_id"] == block_id][-shots:]
+    return rows if len(rows) >= min_shots else []
+
+
+def register_live(model, blocks: dict, live_dir: Path, shots: int, min_shots: int, read_image) -> dict:
+    """현장 등록 사진이 있는 블록은 그 사진으로 다시 등록 (덮어씀, 재학습 없음, 트러블슈팅 56).
+
+    → {블록 ID: 'live_N장'}. 폴더나 meta.csv 가 없으면 {} (예전 그대로).
+    """
+    from assembleguide.recog.d1_paths import resolve_d1_image
+
+    meta = Path(live_dir) / "meta.csv"
+    if not meta.is_file():
+        return {}
+    with meta.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    done = {}
+    for block_id in blocks:
+        use = live_support(rows, block_id, shots, min_shots)
+        if not use:
+            continue
+        images = [read_image(resolve_d1_image(live_dir, r["path"])) for r in use]
+        model.register(block_id, images, [float(r["area_mm2"]) for r in use])
+        done[block_id] = f"live_{len(use)}shot"
+    return done
+
+
+LIVE_BLOCKS_FILE = "blocks_live.yaml"
+LIVE_BLOCK_ID = re.compile(r"^([RBYWK])(\d)x(\d)([SC]?)$")
+LIVE_SHAPES = {"": "brick", "S": "slope", "C": "round"}
+
+
+def parse_block_id(block_id: str) -> dict:
+    """현장 추가 블록 ID → 블록 정보 (ID 규칙 {색}{짧은변}x{긴변}{형태}, 판 초록 G 제외). 틀리면 ValueError."""
+    m = LIVE_BLOCK_ID.match(block_id or "")
+    if not m:
+        raise ValueError(f"ID 규칙 {{색 R/B/Y/W/K}}{{짧은변}}x{{긴변}}{{형태 없음/S/C}} 아님: {block_id!r} (예 R2x3S)")
+    color, a, b, form = m.groups()
+    w, h = int(a), int(b)
+    if not (1 <= w <= h <= 8):
+        raise ValueError(f"크기는 짧은변 x 긴변, 1~8칸: {block_id}")
+    return {"id": block_id, "color": color, "w": w, "h": h, "shape": LIVE_SHAPES[form], "role": "live"}
+
+
+def load_live_blocks(live_dir: Path) -> dict:
+    """폰 앱에서 새로 추가한 블록 (live_dir/blocks_live.yaml, 없으면 {})."""
+    import yaml
+
+    path = Path(live_dir) / LIVE_BLOCKS_FILE
+    if not path.is_file():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {b["id"]: parse_block_id(b["id"]) for b in data.get("blocks") or []}
+
+
 def session_of(top_path: Path, side_path: Path) -> str:
     """{세션}_TOP.mp4 · {세션}_SIDE.mp4 → 세션 ID. 이름이 짝이 안 맞으면 ValueError."""
     top_path, side_path = Path(top_path), Path(side_path)
@@ -1738,7 +1811,7 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
         default="settle",
     )
     a = p.parse_args(argv)
-    if a.device == "phone" and a.hand_version == "v4":
+    if a.device in ("phone", "phone_live") and a.hand_version == "v4":
         p.error("Hand v4 is not validated for phone mode")
     from assembleguide.common.config import load_config
 
@@ -1929,6 +2002,20 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
     registered = register_blocks(
         model, blocks, data, int(rcfg["shots"]), read_image, use_registry=not a.no_registry
     )
+    if dev.get("live_register_dir"):  # 폰 앱 현장 등록 (server/register.py)
+        live = Path(dev["live_register_dir"])
+        live = live if live.is_absolute() else ROOT / live
+        blocks = {**load_live_blocks(live), **blocks}  # 앱에서 새로 추가한 블록 (기존 ID 는 그대로)
+        registered.update(
+            register_live(
+                model,
+                blocks,
+                live,
+                int(rcfg["shots"]),
+                int(dev.get("live_register_min_shots", 3)),
+                read_image,
+            )
+        )
     print(
         f"REGISTER OK | device={a.device or 'default'} | {rcfg['backbone']} head={rcfg['use_head']} "
         f"color={rcfg['use_color']} area={rcfg['use_area']} | {registered}",
@@ -1994,6 +2081,27 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
             cur_rect, r, grid, crop_margin_mm=float(cfg["change"].get("crop_margin_mm", 0.0))
         )
 
+    # 디버그·현장 재등록용: 환경변수 ASSEMBLEGUIDE_CROP_DUMP=폴더 면 인식기에 넣은 크롭을 그대로 저장 (트러블슈팅 56).
+    # 끄면(기본) 아무것도 안 함
+    dump_dir = os.environ.get("ASSEMBLEGUIDE_CROP_DUMP")
+    dump_dir = Path(dump_dir) if dump_dir else None
+
+    def dump_crop(crop_bgr, area, index, pred):
+        if dump_dir is None:
+            return
+        from assembleguide.common.imageio import save_jpg
+
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        name = f"{session}_{index:05d}_{len(list(dump_dir.glob('*.jpg'))):04d}.jpg"
+        save_jpg(dump_dir / name, crop_bgr, 95)
+        log = dump_dir / "dump.csv"
+        new = not log.exists()
+        with log.open("a", encoding="utf-8", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["file", "session", "top_index", "area_mm2", "pred", "score"])
+            w.writerow([name, session, index, area, pred.block_id, pred.score])
+
     def observe(ref, cur):
         def rect(im):
             pose = estimate_pose(
@@ -2021,6 +2129,13 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
                 color_cfg=cfg["change"]["color"],
                 extra_cfg=cfg["change"].get("extra"),
             )
+        if guard != "clear" and dump_dir is not None:  # 디버그: 경고 난 기준·현재 펴진 영상 저장 (트러블슈팅 56)
+            from assembleguide.common.imageio import save_jpg
+
+            dump_dir.mkdir(parents=True, exist_ok=True)
+            for tag, img in (("ref", ref_rect()), ("cur", rect(cur.top.image))):
+                if img is not None:
+                    save_jpg(dump_dir / f"{session}_{cur.top.index:05d}_{guard}_{tag}.jpg", img, 95)
         if guard != "clear":
             return unknown, dict(
                 guard=guard,
@@ -2078,8 +2193,12 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
         area = recog_area(o)
         crop = o.block.crop
         mcfg = rcfg.get("mask_confirmed") or {}
-        if mcfg.get("enabled", False) and accepted > 0:
-            active = plan or default_plan
+        active = plan or default_plan
+        # layer1_only: 2층 단계는 아래 블록이 칠해져 나빠짐(12/10, 24 → 22/33) → 1층 단계에서만 (트러블슈팅 56)
+        layer_ok = not mcfg.get("layer1_only", False) or (
+            accepted < len(active) and active[accepted].layer < 2
+        )
+        if mcfg.get("enabled", False) and accepted > 0 and layer_ok:
             crop = mask_confirmed_blocks(
                 crop,
                 o.block.region.mask,
@@ -2092,7 +2211,9 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
                 mcfg,
                 cfg["change"]["color"]["plate_hue"],
             )
-        pred = perf.call("fewshot", model.predict, cv2.cvtColor(crop, cv2.COLOR_RGB2BGR), area)
+        crop_bgr = cv2.cvtColor(crop, cv2.COLOR_RGB2BGR)
+        pred = perf.call("fewshot", model.predict, crop_bgr, area)
+        dump_crop(crop_bgr, area, cur.top.index, pred)
         bid = pred.block_id if pred.block_id in blocks else None
         score = float(pred.score)
         if not math.isfinite(score) or not 0 <= score <= 1 or bid is None:
@@ -2318,6 +2439,25 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
     motion_diff = int(rt["motion_diff"])
     mt = Motion(tuple(top["motion_roi"]), tuple(top["resolution_wh"]), motion_diff)
     ms = Motion(roi, tuple(side["resolution_wh"]), motion_diff)
+    # 손에 든 폰: 원본 화면 차분은 카메라 흔들림을 '움직임'으로 봄 → 마커로 편 판 영상에서 잼 (트러블슈팅 55).
+    # 꺼져 있으면(기본) 예전 그대로. 판 자세를 못 잡은 프레임은 None = 움직임(보수적)
+    stabilize = bool(rt.get("motion_stabilize", False))
+    mt_rect = Motion((0, 0, *grid.size), grid.size, motion_diff)
+
+    def top_motion(image):
+        if not stabilize:
+            return mt.update(image)
+        p = estimate_pose(
+            image,
+            min_markers=board["min_markers"],
+            pad_px=board["pad_px"],
+            board_path=board["config"],
+        )
+        if not p.ok or p.stale:
+            mt_rect.previous = None
+            return None
+        return mt_rect.update(rectify(image, p, grid))
+
     sid = None
     records = []
     readback = False
@@ -2943,7 +3083,7 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
                     with perf.measure("hand_side"):
                         sh, _ = sd.detect(hand_frame(pair.side, a.hand_max_side))
                 with perf.measure("motion"):
-                    tm = mt.update(pair.top.image)
+                    tm = top_motion(pair.top.image)
                     sm = 0.0 if pair.side is None else ms.update(pair.side.image)
                 hand = bool(th or sh)
                 motion = tm is None or sm is None or max(tm, sm) >= float(rt["motion_ratio"])

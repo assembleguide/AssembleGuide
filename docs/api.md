@@ -262,8 +262,24 @@ endButton.onclick = () => ws.send(JSON.stringify({type: "end"}));
 
 ---
 
+## 2b. REST — 현장 few-shot 등록 (`server/register.py`, 12/13, 트러블슈팅 56)
+
+폰 앱 '블록 등록' 화면이 쓴다. 재학습 없음. 현장 등록 폴더(`device.live_register_dir`)가 있는 장치만(`phone_live`), 없으면 400.
+사진 본문은 앱 판정과 같은 9:16 크롭 JPEG(1080×1920). 다음 `/ws/frames` 연결부터 적용.
+
+| 방법·경로 | 하는 일 |
+| --- | --- |
+| `GET /register/status?device=phone_live` | 블록 목록 `{id, role(base/new/live), base, live(현장 사진 수), active(다음 연결에서 쓸 등록)}` + `shots`, `min_shots`, `empty_ready` |
+| `POST /register/empty?device=` (JPEG) | 빈 판 기준 사진. 마커 못 찾으면 422 |
+| `POST /register/shot?device=&block=B2x2` (JPEG) | 블록 하나 놓은 사진 → 크롭 저장(`{block}/*.jpg` + `meta.csv`). 빈 판 먼저(409), 판 가장자리·크기(기대 면적 0.6~1.8배) 안 맞으면 422 |
+| `POST /register/block?device=&block=R2x3S` | 처음 보는 블록 추가. 색·크기·형태는 ID 규칙에서 읽어 `blocks_live.yaml` 에 저장. 규칙 위반·초록(G) 400, 이미 있음 409 |
+| `POST /register/clear?device=&block=` | 그 블록 현장 사진 지우기 (앱에서 추가한 블록이면 블록도 지움) |
+
+블록마다 `min_shots`(3)장 이상 찍으면 최근 `shots`(5)장으로 덮어 등록. 기존 블록도 3장 넘게 찍으면 원래 등록 대신 그 사진을 쓴다.
+
+---
+
 ## 3. 아직 없는 것 (필요하면 추가)
 
-- 새 블록 등록 API (사진 3~5장 업로드). 지금은 `data/d1` 폴더 + 앱 시작 때 등록.
 - 폰 스트림 결과를 REST 기록(`/sessions`)에 자동 저장. 지금 스트림 결과는 `runs/stream/<session>/` 파일로만 남음.
 - 인증 없음: 같은 네트워크 안에서만 쓰는 시연용.

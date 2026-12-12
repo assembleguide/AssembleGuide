@@ -4,7 +4,7 @@
 
 스마트폰 후면 카메라 → JPEG binary WebSocket → 팀 공통 AI 서버 → JSON 상태/판정/AR 좌표 → 모바일 UI.
 `server/stream.py` 및 `docs/api.md` (통합 브랜치 9f95d2e로 받은 자료)를 기준으로 한다.
-Track 2는 `device=phone`, TOP 단독, DINOv2 ViT-S/14 + 기기별 Head/registry를 사용한다.
+Track 2 실시간 브라우저는 `device=phone_live`(= `phone` 설정 + 재투영 허용치 환산 보정 파일, 트러블슈팅 54), TOP 단독, DINOv2 ViT-S/14 + 기기별 Head/registry를 사용한다.
 손 판정 및 블록 판정은 서버 설정에 따르며 브라우저가 독립적으로 단계를 승인하지 않는다.
 Runtime settle 기본, Hand v4는 별도 검증 후보라는 팀 실행 매뉴얼을 따른다.
 
@@ -50,7 +50,7 @@ PC Chrome: http://127.0.0.1:8000/mobile/ (API 상태: http://127.0.0.1:8000/heal
 
 ## 4. 프로토콜 및 영상
 
-- `/ws/frames?design=D01&device=phone`; HTTPS에서 WSS, localhost HTTP에서 WS.
+- `/ws/frames?design=D01&device=phone_live`; HTTPS에서 WSS, localhost HTTP에서 WS. (녹화 영상 재생 `ws_replay.py` 는 원본 해상도라 `device=phone`)
 - 1080×1920, 9:16 중앙 크롭 (화면 preview도 동일 크롭), JPEG 품질 .8, 최대 약 10fps.
 - 새 영상만 전송하고 인코딩 중/송신 버퍼 과부하 시 건너뛴다. 서버 모델 준비 전 및 빈 판 등록 전 영상 전송 금지.
 - `frame`: `pose_ok`, `hand`, `state`, `hold`, `next`, `step`, `total`, `confirmable`, `skippable`, `complete`를 UI에 반영.
