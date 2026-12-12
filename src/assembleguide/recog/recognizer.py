@@ -18,6 +18,9 @@ proto: per_view 면 블록마다 회전 방향별 대표값 V개(보기마다 �
 
 brightness_norm: gain 이면 백본에 넣기 전에 블록 밝기를 target_l 로 맞춘다 (recog/brightness.py).
 등록·인식 둘 다 적용. 색·면적은 원본 크롭.
+
+slope_check.enabled: 모양(백본)이 고른 블록의 쌍둥이(같은 색·같은 크기, 일반 ↔ 경사)가 후보에 같이 남았을 때만
+윗면 절반이 매끈한지(recog/slope.py)로 둘 중 하나를 다시 고른다. 학습·등록 없음, 인식 크롭 원본에서 잰다.
 """
 
 from __future__ import annotations
@@ -31,11 +34,13 @@ import torch
 import yaml
 from PIL import Image
 
+from assembleguide.common.design import load_blocks
 from assembleguide.common.types import Prediction
 from assembleguide.recog.backbone import build_transform, embed, load_backbone
 from assembleguide.recog.brightness import normalize_gain
 from assembleguide.recog.color import color_feature
 from assembleguide.recog.head import fetch_head, load_head
+from assembleguide.recog.slope import pick_by_slope, slope_score, twin_of
 from assembleguide.recog.views import views_of
 
 
@@ -46,12 +51,14 @@ class CropFeatures:
     emb: np.ndarray | None  # (N, D) 또는 등록 보기 포함 (N, V, D). L2 정규화. 백본 안 쓰면 None
     hue: np.ndarray  # (N, 2) 색상각 단위 벡터
     log_area: np.ndarray  # (N,) log(면적 mm²), 모르면 nan
+    slope: np.ndarray | None = None  # (N,) 경사 점수 (slope_check 켰을 때 인식 크롭만, 작을수록 경사)
 
     def take(self, idx) -> CropFeatures:
         """일부 크롭만 골라낸 특징."""
         idx = list(idx)
         emb = None if self.emb is None else self.emb[idx]
-        return CropFeatures(emb, self.hue[idx], self.log_area[idx])
+        slope = None if self.slope is None else self.slope[idx]
+        return CropFeatures(emb, self.hue[idx], self.log_area[idx], slope)
 
 
 def _unit(x: np.ndarray) -> np.ndarray:
@@ -72,6 +79,9 @@ class Recognizer:
                 self.head = load_head(path, device)
         self.transform = build_transform(cfg["img_size"])
         self.bank: dict[str, CropFeatures] = {}
+        sc = cfg.get("slope_check") or {}
+        self.slope_cfg = sc if sc.get("enabled") else None
+        self.blocks = load_blocks(sc["blocks"]) if self.slope_cfg else {}
 
     @classmethod
     def from_config(
@@ -100,6 +110,9 @@ class Recognizer:
     ) -> CropFeatures:
         """BGR 크롭 목록 (+ 실측 면적) → 특징. views > 1 이면 회전 보기까지 → emb (N, V, D)."""
         hue = np.stack([color_feature(c, self.cfg["color"]) for c in crops])
+        slope = None
+        if self.slope_cfg and views == 1:  # 인식 크롭만 (등록엔 필요 없음)
+            slope = np.array([slope_score(c, self.slope_cfg, self.cfg["color"]) for c in crops])
         if areas_mm2 is None:
             log_area = np.full(len(crops), np.nan)
         else:
@@ -122,7 +135,7 @@ class Recognizer:
             emb = e.cpu().numpy()
             if views > 1:
                 emb = emb.reshape(len(crops), views, -1)
-        return CropFeatures(emb, hue, log_area)
+        return CropFeatures(emb, hue, log_area, slope)
 
     # ── 등록 ──────────────────────────────────────────────────────
     def register(
@@ -186,6 +199,12 @@ class Recognizer:
             if emb_proto is not None:
                 s = {n: float((emb_proto[n] @ feats.emb[i]).max()) for n in cand}
                 best = max(s, key=s.get)
+                if self.slope_cfg and feats.slope is not None:
+                    twin = twin_of(best, cand, self.blocks, self.slope_cfg["pairs"])
+                    if twin is not None:
+                        best = pick_by_slope(
+                            best, twin, feats.slope[i], self.blocks, self.slope_cfg["threshold"]
+                        )
                 score = s[best]
             elif area_d:
                 best = min(cand, key=lambda n: area_d.get(n, np.inf))

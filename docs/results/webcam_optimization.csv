@@ -1,0 +1,11 @@
+condition,design,video_pair,hand_version,parallel_hands,hand_max_side,processed_pairs,elapsed_wall_s,pairs_per_second,accepted_steps,total_steps,requests,correct,wrong,unknown,stop_reason,runtime_error,source
+baseline,D01,D01_P1_01W,settle,False,0,515,65.64718820000417,7.844966618082316,4,5,5,4,1,0,eof,,20261211_203304_settle/D01/realtime_summary.json
+baseline,D02,D02_P1_01W,settle,False,0,688,77.61244960001204,8.864557214025792,3,6,6,3,1,2,eof,,20261211_203304_settle/D02/realtime_summary.json
+hand_v4,D01,D01_P1_01W,v4,False,0,515,115.18261869999697,4.471160716890469,2,5,5,2,2,1,eof,,20261211_203737_v4/D01/realtime_summary.json
+hand_v4,D02,D02_P1_01W,v4,False,0,688,151.08334670000477,4.55377786518134,3,6,6,3,1,2,eof,,20261211_203737_v4/D02/realtime_summary.json
+parallel,D01,D01_P1_01W,settle,True,0,515,72.07648909999989,7.1451870981878995,4,5,5,4,1,0,eof,,runs/optimization/parallel_fixed/D01/realtime_summary.json (shared console log)
+parallel,D02,D02_P1_01W,settle,True,0,688,93.53150549999555,7.355810176711341,3,6,6,3,1,2,eof,,runs/optimization/parallel_fixed/D02/realtime_summary.json (shared console log)
+resize640,D01,D01_P1_01W,settle,False,640,515,110.68419479997829,4.652877503700294,4,5,5,4,1,0,eof,,runs/optimization/resize640/D01/realtime_summary.json (shared console log)
+resize640,D02,D02_P1_01W,settle,False,640,688,75.28984090001904,9.138019044476769,3,6,6,3,1,2,eof,,runs/optimization/resize640/D02/realtime_summary.json (shared console log)
+parallel_resize640,D01,D01_P1_01W,settle,True,640,515,43.824616500001866,11.751386346985559,4,5,5,4,1,0,eof,,runs/optimization/parallel_resize640/D01/realtime_summary.json (shared console log)
+parallel_resize640,D02,D02_P1_01W,settle,True,640,688,87.60464979999233,7.853464417365438,3,6,6,3,1,2,eof,,runs/optimization/parallel_resize640/D02/realtime_summary.json (shared console log)

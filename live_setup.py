@@ -77,7 +77,23 @@ def gallery_thumbnail(design, blocks, width=216, height=108):
         alpha = .55 if design['max_layer'] == 2 and b.layer == 1 else 1.
         for inset, color, thickness in [(1,colors[b.block[0]],-1),(2,(35,50,70),2)]:
             overlay = img.copy()
-            cv2.rectangle(overlay, pt(x+inset,y+inset), pt(x+w-inset,y+h-inset), color, thickness, cv2.LINE_AA)
+            if b.block == 'R2x2C':
+                x0, y0 = pt(x+inset,y+inset)
+                x1, y1 = pt(x+w-inset,y+h-inset)
+                r = max(0, min(round(min(w-2*inset,h-2*inset)*.26), (x1-x0)//2, (y1-y0)//2))
+                if r:
+                    corners = [(x1-r,y0+r,270,360), (x1-r,y1-r,0,90),
+                               (x0+r,y1-r,90,180), (x0+r,y0+r,180,270)]
+                    pts = np.concatenate([cv2.ellipse2Poly((cx,cy),(r,r),0,a,z,5)
+                                          for cx,cy,a,z in corners])
+                    if thickness < 0:
+                        cv2.fillConvexPoly(overlay, pts, color, cv2.LINE_AA)
+                    else:
+                        cv2.polylines(overlay, [pts], True, color, thickness, cv2.LINE_AA)
+                else:
+                    cv2.rectangle(overlay, (x0,y0), (x1,y1), color, thickness, cv2.LINE_AA)
+            else:
+                cv2.rectangle(overlay, pt(x+inset,y+inset), pt(x+w-inset,y+h-inset), color, thickness, cv2.LINE_AA)
             img = cv2.addWeighted(overlay,alpha,img,1-alpha,0)
     return cv2.resize(img,(width,height),interpolation=cv2.INTER_AREA)
 

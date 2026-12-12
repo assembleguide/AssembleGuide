@@ -1,0 +1,37 @@
+# 트랙 1 상단만 모드: 웹캠 상단 1대, 720p. device_webcam.yaml 과 같고 측면만 뺌 (측면 보정이 없을 때, 12/11 영상).
+# 층 = 상단 겹침(트랙 2 방식), 손을 못 잡을 때 움직임으로 대기 시작(트랙 2 값). 트러블슈팅 51.
+#   python -m assembleguide.app --device webcam_top --calibration configs/calibration/webcam_1211.yaml --top ..._TOP.mp4 ...
+device:
+  name: webcam_top
+  top_only: true
+  description: 트랙 1 웹캠 상단만 (Innomaker U20CAM, 1280x720 30fps)
+  calibration: configs/calibration/webcam.yaml
+  # 새 블록(R2x2S·B2x2S) 현장 등록 사진: 웹캠 크롭, 앞쪽 놓기 recog.shots 번 (app.register_blocks)
+  new_block_dir: data/d1_fixed
+  # 기존 6종 미리 등록 파일 만들 크롭 (scripts/build_registry.py --device webcam).
+  # 웹캠 헤드 학습 놓기(webcam_head.py 분할)의 가운데 프레임 = README 7.9 웹캠 검증(91.5%)의 기존 블록 등록과 같음
+  registry_source:
+    dirs: [data/d1_fixed, data/d1_fixed_base]
+    split: splits/webcam_head_split_seed0.json
+    frames: mid
+    # 판 밖에 걸친 놓기 제외: d1_fixed_eval.load_fixed_base 와 같이 d1_fixed_base 에만 (--min-area-ratio)
+    min_area_ratio: {data/d1_fixed_base: 0.7}
+
+recog:
+  # README 7.9 규칙으로 고름: ResNet18 + 웹캠 섞어 학습(r3, seed 0). 웹캠 검증 8종 91.5% (지금 헤드 85.2%)
+  # DINOv2 는 +4.95%p 로 기준(+5%p) 미달 → 가벼운 ResNet18
+  backbone: resnet18
+  head_path: runs/heads/{backbone}_webmix_r3_s0_261210_0426.pt
+  head_hub:
+    md5:
+      resnet18: f018705082629356962962cc8fd471bd   # HF 업로드 전이면 runs/heads 에 파일이 있어야 함
+  registry_path: data/registry/base6_{backbone}_webcam.npz
+
+layer:
+  source: top                  # 측면 없음 → 상단 겹침으로 층 판정 (트랙 2 방식)
+
+realtime:
+  hand_gate:
+    # 측면 카메라가 손을 대신 잡아주지 못함 → 화면 끝에서 잘린 손을 MediaPipe 가 놓침.
+    # 움직임 연속 3프레임이면 대기 시작. device_phone.yaml 값 그대로 (트러블슈팅 36·51, 12/11 영상 보고 새로 고르지 않음)
+    motion_arm_frames: 3

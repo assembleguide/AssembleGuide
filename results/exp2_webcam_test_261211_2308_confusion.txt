@@ -1,0 +1,13 @@
+[yolo_web] 행 = 정답, 열 = 예측 (크롭 수)
+pred      B2x2S  R2x2C
+block_id              
+B2x2          0     48
+B2x2S        12     33
+B2x4          0     39
+R2x2          0     39
+R2x2C         0     42
+R2x2S         0     45
+R2x4          0     45
+Y2x2          0     39
+Y2x8          0     18
+

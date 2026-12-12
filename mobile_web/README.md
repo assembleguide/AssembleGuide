@@ -70,8 +70,9 @@ PC Chrome: http://127.0.0.1:8000/mobile/ (API 상태: http://127.0.0.1:8000/heal
 | D03 | 8 | 2 |
 | D04 | 9 | 2 |
 | D05 | 10 | 2 |
+| D06 | 7 | 2 |
 
-D03-L1/D04-L1은 공식 서버 설계가 아니므로 제거. D06은 받은 코드에 JSON이 없어 추가하지 않았다. 팀에서 D06을 확정하면 공식 JSON을 기반으로 갤러리와 테스트를 갱신한다. D05의 경사 블록은 실제 AI 서버에서 판정하며 가상 연습은 비활성화한다.
+D03-L1/D04-L1은 공식 서버 설계가 아니므로 제거. D06은 공식 JSON을 그대로 동기화했다. D05 및 D06의 새 블록(S/C 형상)은 실제 AI 서버에서 판정하며 가상 연습은 비활성화한다. Track 2 갤러리에는 별도의 1층 권장 문구를 표시하지 않는다. 1층 및 2층 설계 선택을 허용한다. Track 2의 검증 범위는 CLAUDE.md를 따른다. R2x2C만 둥근 모서리로 표시하며 판정 로직은 변경하지 않는다.
 
 ## 6. 파일 역할
 
@@ -94,4 +95,4 @@ node --check mobile_web/app.js
 node --check mobile_web/api.js
 ```
 
-제작 환경에서 공식 설계 5종/38단계 기하 검사, mock WebSocket 송수신·제어·오류 테스트, JavaScript 구문 검사 통과. FastAPI TestClient의 `/health`, `/mobile/`, `/mobile/api.js` 응답은 200 확인. 실제 Chromium 브라우저 실행은 환경의 관리자 네트워크 차단으로 완료하지 못했다. 실제 DINOv2 추론, 휴대폰 후면 카메라, 실제 마커/조립 판정, 응답 지연 및 Railway 배포는 팀 자산 및 실제 기기에서 확인 필요.
+D06 추가 이전 제작 환경에서 공식 설계 5종/38단계 기하 검사, mock WebSocket 송수신·제어·오류 테스트, JavaScript 구문 검사 통과. FastAPI TestClient의 `/health`, `/mobile/`, `/mobile/api.js` 응답은 200 확인. 실제 Chromium 브라우저 실행은 환경의 관리자 네트워크 차단으로 완료하지 못했다. 실제 DINOv2 추론, 휴대폰 후면 카메라, 실제 마커/조립 판정, 응답 지연 및 Railway 배포는 팀 자산 및 실제 기기에서 확인 필요.

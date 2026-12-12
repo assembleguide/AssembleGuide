@@ -1,0 +1,2 @@
+method,acc_crop,acc_crop_base,acc_crop_new,acc_place,acc_place_base,acc_place_new,n_crop,n_place,recall_B2x2,recall_B2x2S,recall_B2x4,recall_R2x2,recall_R2x2C,recall_R2x2S,recall_R2x4,recall_Y2x2,recall_Y2x8,register_s,predict_ms_per_crop,registered
+yolo_web,0.15,0.0,0.4090909090909091,0.15126050420168066,0.0,0.4090909090909091,360,119,0.0,0.26666666666666666,0.0,0.0,1.0,0.0,0.0,0.0,0.0,476.09463309999774,7.336638888894716,"yolo11n-cls full retrain, 261 imgs"

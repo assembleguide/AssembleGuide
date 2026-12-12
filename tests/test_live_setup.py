@@ -118,6 +118,7 @@ def test_gallery_uses_official_designs_and_web_colors():
     from assembleguide.common.design import load_blocks, resolve
     designs=setup.gallery_designs()
     assert [(d['id'],d['max_layer']) for d in designs]==[('D01',1),('D02',2),('D03',2),('D04',2),('D05',2),('D06',2)]
+    assert any(s['block']=='R2x2C' for s in designs[-1]['steps'])
     blocks=load_blocks(setup.ROOT/'configs/blocks.yaml')
     for d in designs:
         img=setup.gallery_thumbnail(d,blocks,480,240)
@@ -141,6 +142,10 @@ def test_gallery_cards_select_design_without_camera():
         assert selected.get()=='D05'
         assert widget._gallery_cards['D05'].cget('highlightbackground')=='#1f5bc7'
         assert widget._gallery_cards['D01'].cget('highlightbackground')=='#dce5ef'
+        widget._gallery_cards['D06'].invoke(); root.update_idletasks()
+        assert selected.get()=='D06'
+        assert widget._gallery_cards['D06'].cget('highlightbackground')=='#1f5bc7'
+        assert widget._gallery_cards['D05'].cget('highlightbackground')=='#dce5ef'
     finally: root.destroy()
 
 
@@ -243,3 +248,23 @@ def test_gui_runtime_failure_keeps_original_exception(tmp_path):
         hint.reset_mock()
         with pytest.raises(RuntimeError): app_live_integrated.main(args)
         hint.assert_not_called()
+
+
+def test_gallery_rounded_block_only():
+    from copy import deepcopy
+    from assembleguide.common.design import load_blocks, resolve
+    d = next(d for d in setup.gallery_designs() if d['id']=='D06')
+    blocks = load_blocks(setup.ROOT/'configs/blocks.yaml')
+    p = next(b for b in resolve(d,blocks) if b.block=='R2x2C')
+    square = deepcopy(d)
+    for s in square['steps']:
+        if s['block']=='R2x2C': s['block']='R2x2'
+    rounded = setup.gallery_thumbnail(d,blocks,480,240)
+    plain = setup.gallery_thumbnail(square,blocks,480,240)
+    yy, xx = np.where(np.any(rounded != plain, axis=2))
+    assert len(xx)>0
+    cell=220/6
+    x,y=20+p.x*cell,10+p.y*cell
+    assert xx.min()>=int(x)-1 and xx.max()<=int(x+p.sx*cell)+1
+    assert yy.min()>=int(y)-1 and yy.max()<=int(y+p.sy*cell)+1
+    assert np.array_equal(rounded[round(y+p.sy*cell/2),round(x+p.sx*cell/2)],plain[round(y+p.sy*cell/2),round(x+p.sx*cell/2)])

@@ -112,6 +112,12 @@ def mask_confirmed_blocks(crop_rgb, block_mask, footprints_mm, grid, pad_px, mcf
     return out
 
 
+def guard_is_minor(n_obs, n_guarded, min_votes, min_frac, enabled=True):
+    """변화 경고(가드) 걸린 프레임이 소수면 True: 깨끗한 프레임만으로 다수결 조건(표 수·비율)을 채움."""
+    clear = n_obs - n_guarded
+    return bool(enabled and n_guarded and clear >= min_votes and clear / max(1, n_obs) >= min_frac)
+
+
 def retry_action(can_accept, no_change, guard_clear, interrupted):
     """Never promote a reference on an unresolved or interrupted observation."""
     if interrupted or not guard_clear:
@@ -164,11 +170,15 @@ def reverse_is_occlusion(reverse, primary, rcfg, px_per_mm, cur_rect=None, color
     return float((rmask & near).sum()) / float(rmask.sum()) >= frac
 
 
-def change_guard(ref_rect, cur_rect, observe, reverse_cfg=None, px_per_mm=1.0, color_cfg=None):
+def change_guard(
+    ref_rect, cur_rect, observe, reverse_cfg=None, px_per_mm=1.0, color_cfg=None, extra_cfg=None
+):
     """Reuse A's directional detector; reverse flags possible accepted loss.
     Residual check flags a second disconnected addition. Neither proves integrity.
     The candidate mask is taken from the same rectified coordinate system.
     reverse_cfg(change.reverse) 가 켜져 있으면 새 블록에 덮이거나 아주 작은 '사라짐'은 무시한다.
+    extra_cfg(change.extra) 가 켜져 있으면 새 블록을 지운 뒤 남은 변화가 min_area_mm2 미만일 때 무시한다
+    (2층 블록이 아래 블록에 드리운 그림자 띠, 트러블슈팅 50).
     """
     if ref_rect is None or cur_rect is None or ref_rect.shape != cur_rect.shape:
         return "board_unavailable"
@@ -187,9 +197,14 @@ def change_guard(ref_rect, cur_rect, observe, reverse_cfg=None, px_per_mm=1.0, c
         return "mask_review"
     residual = cur_rect.copy()
     residual[mask] = ref_rect[mask]
-    if observe(ref_rect, residual) is not None:
-        return "extra_change_review"
-    return "clear"
+    extra = observe(ref_rect, residual)
+    if extra is None:
+        return "clear"
+    if extra_cfg and extra_cfg.get("enabled", False):
+        area = getattr(extra.region, "area_mm2", None)
+        if area is not None and area < float(extra_cfg["min_area_mm2"]):
+            return "clear"
+    return "extra_change_review"
 
 
 def self_test():
@@ -264,7 +279,22 @@ def self_test():
     assert change_guard(one, under, fake_observe) == "reverse_change_review"
     assert change_guard(one, under, fake_observe, rcfg) != "reverse_change_review"
     assert change_guard(one, empty, fake_observe, rcfg) == "reverse_change_review"
-    print("SELF TEST OK: 23 checks (window, retry, reference retention, change guard)")
+
+    def sized(ref, cur):  # 영역 면적(mm²) = 픽셀 수
+        o = fake_observe(ref, cur)
+        if o is not None:
+            o.region.area_mm2 = float(o.region.mask.sum())
+        return o
+
+    # 남은 변화(1 px)가 문턱 미만이면 무시, 이상이면 그대로 보류 (트러블슈팅 50)
+    assert change_guard(empty, two, sized, extra_cfg=dict(enabled=True, min_area_mm2=2)) == "clear"
+    assert (
+        change_guard(empty, two, sized, extra_cfg=dict(enabled=True, min_area_mm2=1))
+        == "extra_change_review"
+    )
+    assert guard_is_minor(5, 1, 3, 0.6) and not guard_is_minor(5, 3, 3, 0.6)
+    assert not guard_is_minor(5, 1, 3, 0.6, enabled=False) and not guard_is_minor(5, 0, 3, 0.6)
+    print("SELF TEST OK: 29 checks (window, retry, reference retention, change guard)")
 
 
 class StageTimes:
@@ -1690,6 +1720,14 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
         help="평가용: 오류 판정(WRONG_*·MULTIPLE_ERRORS), 같은 단계 보류 2번, 앞 단계 미확정 보류에서 "
         "작업자가 '넘어가기'를 누른 것으로 침",
     )
+    p.add_argument(
+        "--auto-skip-mode",
+        choices=["wrong", "stuck"],
+        default="wrong",
+        help="--auto-skip 이 언제 넘길지. wrong = 오류 판정이 나오면 바로 (작업자가 오류를 그대로 두는 세션, 예전 동작). "
+        "stuck = 오류 판정엔 기다리고(작업자가 고치면 다시 판정), 같은 단계 보류 2번·앞 단계 미확정일 때만 "
+        "(12/11 촬영처럼 '틀리면 바로 고치기' 세션, 트러블슈팅 49)",
+    )
     # 교수 멘토링(11/2): AR 은 2D 오버레이로 충분 → 기본 2d. 3d 는 높이 반영 윤곽(임시 보정값 사용)
     p.add_argument("--ar-mode", choices=["2d", "3d"], default="2d")
     p.add_argument("--upload", action="store_true")
@@ -1981,6 +2019,7 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
                 reverse_cfg=cfg["change"].get("reverse"),
                 px_per_mm=grid.px_per_mm,
                 color_cfg=cfg["change"]["color"],
+                extra_cfg=cfg["change"].get("extra"),
             )
         if guard != "clear":
             return unknown, dict(
@@ -2382,7 +2421,16 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
             v = Verdict("UNKNOWN", total_frames=len(obs), details="Interrupted stable window")
         support = [i for i, d in enumerate(per) if d.status == "CORRECT"]
         guards = sorted({d["guard"] for d in details if d["guard"] != "clear"})
-        if guards:
+        # 가드 걸린 프레임이 소수(깨끗한 프레임만으로 다수결 충족)면 가드 무시: 판정 5장 중 1장에 그림자가 남은 흔들림 (트러블슈팅 52)
+        guard_minor = guard_is_minor(
+            len(obs),
+            sum(d["guard"] != "clear" for d in details),
+            min_votes,
+            min_frac,
+            bool(rt.get("guard_majority", False)),
+        )
+        guards_block = bool(guards) and not guard_minor
+        if guards_block:
             v = Verdict("UNKNOWN", total_frames=len(obs), details=";".join(guards))
         cascade = (
             rt["cascade_guard"]
@@ -2405,7 +2453,7 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
                 min_fraction=min_frac,
             ),
             v.status == "NO_CHANGE" and all_no_change,
-            not guards,
+            not guards_block,
             interrupted,
         )
         if live_mode and action == "simulated_accept":
@@ -2442,7 +2490,14 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
             review_reason = ";".join(guards) or (
                 "previous_step_unconfirmed" if cascade else v.status
             )
-            if skip_on and not interrupted and not cascade and pairs:
+            wrong_now = v.status.startswith("WRONG") or v.status == "MULTIPLE_ERRORS"
+            keep_wrong_ctx = (  # 같은 단계 오류 판정 때 장면을 나중 보류(다음 블록이 섞인 장면)로 덮어쓰지 않음
+                skip_ctx is not None
+                and skip_ctx.get("definite")
+                and skip_ctx.get("step") == accepted
+                and not wrong_now
+            )
+            if skip_on and not interrupted and not cascade and pairs and not keep_wrong_ctx:
                 # 넘길 때 기준 영상 = 이 단계 블록이 놓인 뒤 (다음 단계 블록이 섞이기 전) 마지막 장면
                 # seen = 기대 블록을 본 실제 칸·회전·층 (다수결). 넘긴 뒤 뒤 단계를 이 실제 위치 기준으로 다시 펼침
                 seen_place = Counter(
@@ -2460,8 +2515,10 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
                     seen=(
                         seen_place[0][0] if seen_place and seen_place[0][1] >= min_votes else None
                     ),
+                    definite=wrong_now,
+                    step=accepted,
                 )
-        if confirm_on and action == "hold_and_retry" and not interrupted and not guards:
+        if confirm_on and action == "hold_and_retry" and not interrupted and not guards_block:
             # 블록 종류만 기대값으로 바꿔도 다수결 CORRECT 면 = 위치·회전·층은 맞고 종류만 헷갈림
             alt = [
                 (
@@ -3020,10 +3077,14 @@ def main(argv: list[str] | None = None, frames=None, on_event=None, *, live_mode
                                 and r["window_stop"] in ("sample_limit", "lookback_fill")
                                 for r in results
                             )
-                            definite = last.startswith("WRONG") or last == "MULTIPLE_ERRORS"
+                            definite = a.auto_skip_mode == "wrong" and (
+                                last.startswith("WRONG") or last == "MULTIPLE_ERRORS"
+                            )
                             if cascade or (halted and (definite or holds >= 2)):
+                                # stuck: 오류를 안 고친 채 다음 블록을 놓은 창 → 오류 장면 기준으로 넘기고 같은 창을 다음 단계로
+                                moved_on = a.auto_skip_mode == "stuck" and bool(skip_ctx.get("definite"))
                                 operator_skip(pair, vw, vf)
-                                if cascade and accepted < len(design["steps"]):
+                                if (cascade or moved_on) and accepted < len(design["steps"]):
                                     # 다음 단계 블록이 이미 놓인 창 → 넘긴 뒤 같은 창을 다음 단계로 다시 판정
                                     finish(pending, why, pair, fw, vw, ff, vf)
                         pending = None

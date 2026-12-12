@@ -1,0 +1,59 @@
+time: '2026-12-11T23:44:09'
+command: experiments/exp2_recog/slope_check_dev.py
+args:
+  dirs:
+  - data\d1_fixed
+  - data\d1
+  config: configs\default.yaml
+  out_dir: results
+  allow_dirty: false
+git:
+  commit: ba4f9bb901e3018f1ecc32d9947e455a187ccae3
+  branch: exp/webcam-test
+  dirty: false
+  dirty_files: []
+data:
+  d1_fixed:
+    path: data\d1_fixed
+    n_files: 189
+    total_mb: 3.2
+    md5: d191698d434c146143a66494e7e9d850
+    method: content
+  d1:
+    path: data\d1
+    n_files: 454
+    total_mb: 11.5
+    md5: 7210ae34911107d2305f8dbe94332b3a
+    method: content
+weights: {}
+env:
+  python: 3.11.9
+  platform: Windows-10-10.0.26300-SP0
+  cpu: Intel64 Family 6 Model 140 Stepping 1, GenuineIntel
+  numpy: 2.4.6
+  torch: 2.15.0
+  torchvision: 0.29.2
+  opencv: 5.0.0.93
+  ultralytics: 8.4.198
+  mlflow: 3.18.0
+  cuda: false
+slope_check:
+  enabled: false
+  blocks: configs/blocks.yaml
+  pairs:
+  - - brick
+    - slope
+  threshold: null
+  shrink: 0.12
+  canny:
+  - 40
+  - 100
+  hue_tol: 15
+chosen_threshold: 0.315
+chosen_row:
+  threshold: 0.31
+  d1_R: 0.9117647058823529
+  d1_B: 0.9473684210526316
+  d1_fixed_R: 1.0
+  d1_fixed_B: 0.9722222222222222
+  mean: 0.9578388372893017

@@ -1,0 +1,78 @@
+time: '2026-12-11T23:16:34'
+command: experiments/exp2_recog/webcam_test_eval.py --device webcam --methods yolo_web
+args:
+  test_dir: data\d1_webcam_test
+  config: configs\default.yaml
+  device: webcam
+  base_dir: data\d1_fixed_base
+  web_dir: data\d1_fixed
+  methods:
+  - yolo_web
+  d1: data\d1
+  splits_dir: splits
+  work_dir: runs\yolo_webcam_test
+  epochs: null
+  yolo_device: cpu
+  seed: 0
+  out_dir: results
+  allow_dirty: false
+git:
+  commit: 48f9e20673275d937fd83f9929da2dade8261f9f
+  branch: exp/webcam-test
+  dirty: false
+  dirty_files: []
+data:
+  test:
+    path: data\d1_webcam_test
+    n_files: 370
+    total_mb: 6.5
+    md5: 73f5be3136e209a54b1f16936daf3fb7
+    method: content
+  new_block_dir:
+    path: data\d1_fixed
+    n_files: 189
+    total_mb: 3.2
+    md5: d191698d434c146143a66494e7e9d850
+    method: content
+  base_dir:
+    path: data\d1_fixed_base
+    n_files: 158
+    total_mb: 4.1
+    md5: 65f475bd9bb1d6301324fb592834fe2f
+    method: content
+  web_dir:
+    path: data\d1_fixed
+    n_files: 189
+    total_mb: 3.2
+    md5: d191698d434c146143a66494e7e9d850
+    method: content
+  d1:
+    path: data\d1
+    n_files: 454
+    total_mb: 11.5
+    md5: 7210ae34911107d2305f8dbe94332b3a
+    method: content
+weights:
+  head:
+    path: runs/heads/resnet18_webmix_r3_s0_261210_0426.pt
+    md5: f018705082629356962962cc8fd471bd
+  registry:
+    path: data/registry/base6_resnet18_webcam.npz
+    md5: 5f05a9e9587745eea4502528ffe42288
+  yolo_pretrained:
+    path: yolo11n-cls.pt
+    md5: 92f33da109b0bf100829e81258b57015
+  yolo_web:
+    path: C:\Users\82107\OneDrive\바탕 화면\AssembleGuide\runs\yolo_webcam_test\train\yolo_web\weights\last.pt
+    md5: e646a6283e238ce5ca313848f2aecd6e
+env:
+  python: 3.11.9
+  platform: Windows-10-10.0.26300-SP0
+  cpu: Intel64 Family 6 Model 140 Stepping 1, GenuineIntel
+  numpy: 2.4.6
+  torch: 2.15.0
+  torchvision: 0.29.2
+  opencv: 5.0.0.93
+  ultralytics: 8.4.198
+  mlflow: 3.18.0
+  cuda: false
